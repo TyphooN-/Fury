@@ -4,6 +4,8 @@ An unofficial preservation project for **Auran's Fury**, targeting client build 
 
 **What works today:** an offline two-peer demonstration, a Rust protocol library, and media-free tests for the Linux launcher. **What we have not verified:** installing the original client and walking around Mortem under Wine. This repository does not contain or download the game.
 
+[Work to date and open questions](docs/progress.md) · [How to contribute](CONTRIBUTING.md)
+
 ## Try it without game files
 
 From the repository root on Linux with Python 3.11 or newer:

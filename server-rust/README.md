@@ -38,7 +38,9 @@ Deliberate differences from the reference, not claims about its behavior on bad 
 - Movement reads stop at the declared bit boundary, not the last storage byte. Only function entries are eligible, and non-finite timestamps do not get a logical movement ACK.
 - The typed package formatter omits the reference's refuted diagnostic formats; it does not emit `BASEPKG` or a prefixed or bare version ID. `HAVE` requires one hex identity (32 or 40 digits) and one numeric generation. It remains observational: it does not delay `WELCOME` or establish package identity parity.
 
-Compile-only gates, from an approved environment:
+## Build and test
+
+From the repository root, check formatting and compile without running tests:
 
 ```sh
 cargo fmt --manifest-path server-rust/Cargo.toml --all -- --check
@@ -47,16 +49,16 @@ cargo clippy --manifest-path server-rust/Cargo.toml --offline --locked --all-tar
 cargo test --manifest-path server-rust/Cargo.toml --offline --locked --no-run
 ```
 
-Once separately admitted, run `cargo test --manifest-path server-rust/Cargo.toml --offline --locked` in a private, network-isolated runner. The capture cases must pass before treating the codec as a reference-compatible layer. Compiling the integration tests does not run them.
+To run the suite, use `cargo test --manifest-path server-rust/Cargo.toml --offline --locked` in a private, network-isolated runner. Compare the [test inventory and earlier results](../docs/progress.md#rust-port-and-two-peer-experiments) with the actual output for your revision. Passing the fixtures does not establish compatibility with the original client.
 
-## What comes next
+## Coverage and remaining work
 
-| Slice | C# reference | Evidence before moving on |
+| Area | What the tests cover | What remains open |
 | --- | --- | --- |
-| Reliable connection state | `NetConnection`, `NetChannel` | The stock reliable checks (byte-exact HELLO, `MakeRelative`, gap NAK and release) plus wrap, timed-resend and refusal cases, passing in an admitted runner. |
-| Two-peer lifecycle | `Program.cs` handshake | In a synthetic trace, A and B join, B retires and rejoins on a new generation, and A's connection state is unchanged; stale outputs are refused by generation. The stock host has no multi-peer oracle. |
-| Package loading and actor replication | `ScriptPackageSet`, `PackageNegotiation`, `ActorReplicator`, `ArenaActors`, `ArenaSession` | Byte parity on fixed metadata, then the shipped package index and replication sequence with exact 35256 data, per peer. Reuse verified metadata where it suffices; do not infer package-loader parity from a sidecar. |
-| Realm reply and private UDP host | `Fury.RealmStub`, `Fury.ArenaServer` | Realm fixture, private-transport containment and exact launch admission, then two original clients on the isolated LAN. A synthetic transcript is not LAN proof. |
+| Reliable connection | [Wire](tests/wire.rs) and [connection](tests/connection.rs) cases cover the captured HELLO, packet wrap, gap recovery, ordered release and timed resends. | Compare more reference cases before generalizing beyond those fixtures. |
+| Two-peer lifecycle | [Host](tests/host.rs) and [shared arena](tests/shared_arena.rs) cases exercise departure and rejoin while another peer stays connected. | The C# reference is single-peer. The simulated cases do not establish what two original clients see. |
+| Package loading and replication | The [arena](tests/arena_session.rs) and [negotiation](tests/package_negotiation.rs) tests use supplied metadata. | Verify the actual 35256 package indices and per-peer replication sequence. Metadata alone cannot validate a package loader. |
+| Transport | The caller supplies input and drains output. The crate has no socket or realm service. | A private UDP host and any separate realm reply need their own tests. The Linux launcher targets the C# arena directly. |
 
 Rust Anything is useful as a recording/diff workflow for suitable **C# static units**, but its local C# adapter does not bridge the stateful instance codecs or `ReadOnlySpan<byte>` in `IncomingPacket.Parse`. Its whole-app server recorder uses HTTP, not the arena's UDP protocol. Start with the captures and a manual port; consider its C# recording lane later for a compatible static adapter or the HTTP realm reply. Do not install wrappers, insert a C# fallback, or run the old host to populate fixtures without separate approval.
 

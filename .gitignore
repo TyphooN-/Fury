@@ -22,12 +22,14 @@
 
 !/.gitattributes
 !/.gitignore
+!/CONTRIBUTING.md
 !/LICENSE
 !/LICENSES/UELib.txt
 !/NOTICES.md
 !/README.md
 !/docs/fury-35256-identification.md
 !/docs/fury-devlog.md
+!/docs/progress.md
 !/fury.sh
 !/linux/Containerfile
 !/linux/README.md
