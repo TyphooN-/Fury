@@ -1,0 +1,423 @@
+diff --git a/CLI/Program.cs b/CLI/Program.cs
+index 3ac2880..5d24d80 100644
+--- a/CLI/Program.cs
++++ b/CLI/Program.cs
+@@ -1,5 +1,8 @@
+ ﻿using System;
++using System.Collections.Generic;
++using System.IO;
+ using System.Linq;
++using UELib.Core;
+ 
+ namespace UELib.CLI
+ {
+@@ -24,7 +27,26 @@ namespace UELib.CLI
+ 
+             string filePath = args[0];
+             var pkg = UnrealLoader.LoadPackage(filePath);
+-            pkg.InitializePackage(UnrealPackage.InitFlags.Construct | UnrealPackage.InitFlags.RegisterClasses);
++            // Lazy by default (fast for single-object work). Pass FURYALL=1 to deserialize
++            // every export up front (needed for whole-class decompile / batch export).
++            var initFlags = Environment.GetEnvironmentVariable("FURYALL") == "1"
++                ? UnrealPackage.InitFlags.All
++                : UnrealPackage.InitFlags.Construct | UnrealPackage.InitFlags.RegisterClasses | UnrealPackage.InitFlags.Link;
++
++            // Fury ships its script split across ~14 packages. Native function tokens
++            // (operators like $ < ==, and Auran's own natives) are declared in Core.u /
++            // Engine.u / GOGameType.u etc., so when a single package is decompiled on its
++            // own the decompiler has no name for them and prints __NFUN_<index>__.
++            // FURYNATIVES=1 scans the sibling .u files for every UFunction with a native
++            // token and builds an in-memory natives table so the calls render by name.
++            // Must run BEFORE InitializePackage: with FURYALL the byte-code token factory
++            // is built during init and captures whatever NTL table exists at that moment.
++            if (Environment.GetEnvironmentVariable("FURYNATIVES") == "1")
++            {
++                BuildSiblingNativesTable(pkg, filePath);
++            }
++
++            pkg.InitializePackage(initFlags);
+ 
+             string[] cmdArgs;
+             if (args.Length > 1)
+@@ -129,9 +151,123 @@ namespace UELib.CLI
+                                 break;
+                             }
+ 
+-                            obj.BeginDeserializing();
+-                            string output = obj.Decompile();
+-                            Console.WriteLine(output);
++                            bool trace = cmdArgs.Length > 3 && cmdArgs[3] == "trace";
++                            bool hex = cmdArgs.Length > 3 && cmdArgs[3] == "hex";
++                            try
++                            {
++                                obj.BeginDeserializing();
++                                string output = obj.Decompile();
++                                Console.WriteLine(output);
++                            }
++                            catch (Exception dex)
++                            {
++                                Console.WriteLine("[decompile threw] {0}: {1}", dex.GetType().Name, dex.Message);
++                            }
++
++                            if (hex && obj.ExportTable != null)
++                            {
++                                long so = obj.ExportTable.SerialOffset;
++                                int ss = obj.ExportTable.SerialSize;
++                                Console.WriteLine("---- hex {0}  SerialOffset={1} SerialSize={2} ----", obj.GetPath(), so, ss);
++                                using var fs = System.IO.File.OpenRead(filePath);
++                                var buf = new byte[ss];
++                                fs.Seek(so, System.IO.SeekOrigin.Begin);
++                                fs.ReadExactly(buf, 0, ss);
++                                for (int i = 0; i < ss; i += 16)
++                                {
++                                    var sb = new System.Text.StringBuilder();
++                                    sb.AppendFormat("{0,5}: ", i);
++                                    for (int j = 0; j < 16 && i + j < ss; j++) sb.AppendFormat("{0:X2} ", buf[i + j]);
++                                    sb.Append("  ");
++                                    for (int j = 0; j < 16 && i + j < ss; j++)
++                                    { byte b = buf[i + j]; sb.Append(b >= 32 && b < 127 ? (char)b : '.'); }
++                                    Console.WriteLine(sb.ToString());
++                                }
++                            }
++
++                            if (trace)
++                            {
++                                Console.WriteLine("---- trace for {0} ----", obj.GetPath());
++                                Console.WriteLine("  type={0} export?={1} import?={2}",
++                                    obj.GetType().Name, obj.ExportTable != null, obj.ImportTable != null);
++                                if (obj.ExportTable != null)
++                                    Console.WriteLine("  ExportTable SerialOffset={0} SerialSize={1} (end={2})",
++                                        obj.ExportTable.SerialOffset, obj.ExportTable.SerialSize,
++                                        obj.ExportTable.SerialOffset + obj.ExportTable.SerialSize);
++                                var md = obj.BinaryMetaData;
++                                if (md != null)
++                                {
++                                    foreach (var f in md.Fields.Reverse())
++                                        Console.WriteLine("  @{0,-8} +{1,-4} {2} = {3}", f.Offset, f.Size, f.Field, f.Value);
++                                }
++                                else
++                                {
++                                    Console.WriteLine("  (no BinaryMetaData)");
++                                }
++                            }
++                            break;
++                        }
++
++                        case "batch":
++                        {
++                            // obj batch <outDir> [classFilter]
++                            // Decompiles every UClass in the package to <outDir>/<PackageName>/<Class>.uc,
++                            // one file per class, catching per-class failures. Prints a summary line and
++                            // writes <outDir>/<PackageName>.failures.txt. Needs FURYALL=1.
++                            string outDir = cmdArgs.Length > 2 ? cmdArgs[2] : "decompiled";
++                            string filter = cmdArgs.Length > 3 ? cmdArgs[3] : null;
++                            string pkgName = System.IO.Path.GetFileNameWithoutExtension(filePath);
++                            string pkgDir = System.IO.Path.Combine(outDir, pkgName);
++                            System.IO.Directory.CreateDirectory(pkgDir);
++
++                            int ok = 0, threw = 0, flagged = 0;
++                            var failures = new System.Text.StringBuilder();
++                            var classes = pkg.Objects
++                                .Where(e => e.GetType().Name == "UClass" &&
++                                            e.ExportTable != null &&
++                                            (filter == null || e.Name.ToString().Contains(filter)))
++                                .OrderBy(e => e.Name)
++                                .ToList();
++                            Console.WriteLine("batch: {0} classes -> {1}", classes.Count, pkgDir);
++                            foreach (var cls in classes)
++                            {
++                                string outPath = System.IO.Path.Combine(pkgDir, cls.Name + ".uc");
++                                try
++                                {
++                                    cls.BeginDeserializing();
++                                    string src = cls.Decompile();
++                                    System.IO.File.WriteAllText(outPath, src);
++                                    if (src.Contains("[decompile threw]") ||
++                                        src.Contains("Exception") ||
++                                        src.Contains("PropertyTag value size error"))
++                                    {
++                                        threw++;
++                                        failures.AppendFormat("THREW  {0}\n", cls.Name);
++                                    }
++                                    else if (src.Contains("__NFUN") || src.Contains("@NULL") ||
++                                             src.Contains("Array type was not detected"))
++                                    {
++                                        flagged++;
++                                        ok++;
++                                    }
++                                    else
++                                    {
++                                        ok++;
++                                    }
++                                }
++                                catch (Exception bex)
++                                {
++                                    threw++;
++                                    failures.AppendFormat("THREW  {0}  {1}: {2}\n", cls.Name, bex.GetType().Name, bex.Message);
++                                    System.IO.File.WriteAllText(outPath,
++                                        string.Format("// [batch threw] {0}: {1}\n", bex.GetType().Name, bex.Message));
++                                }
++                            }
++                            System.IO.File.WriteAllText(
++                                System.IO.Path.Combine(outDir, pkgName + ".failures.txt"),
++                                failures.ToString());
++                            Console.WriteLine("batch done: {0} classes, {1} wrote source, {2} of them have __NFUN/@NULL placeholders, {3} threw",
++                                classes.Count, ok, flagged, threw);
+                             break;
+                         }
+ 
+@@ -154,5 +290,71 @@ namespace UELib.CLI
+                 goto performCommand;
+             }
+         }
++
++        /// <summary>
++        /// Scans every sibling .u file next to <paramref name="mainFilePath"/> for UFunctions
++        /// that carry a native token, and installs an in-memory NativesTablePackage on
++        /// <paramref name="pkg"/> so the byte-code decompiler renders native calls by name
++        /// instead of __NFUN_&lt;index&gt;__.
++        /// </summary>
++        private static void BuildSiblingNativesTable(UnrealPackage pkg, string mainFilePath)
++        {
++            string dir = Path.GetDirectoryName(Path.GetFullPath(mainFilePath));
++            if (dir == null) return;
++
++            // Install the (still empty) table on the package up front and keep mutating the
++            // same dictionary instance. The byte-code token factory is built lazily on the
++            // first decompile and captures this dictionary by reference, so entries added
++            // afterwards are still visible. Loading the main package's own functions below
++            // would otherwise build that factory before the table exists.
++            var map = new Dictionary<ushort, NativeTableItem>();
++            pkg.NTLPackage = new NativesTablePackage
++            {
++                NativeTableList = new List<NativeTableItem>(),
++                NativeTokenMap = map
++            };
++            int scanned = 0;
++
++            // Runs before pkg.InitializePackage, so the main package is loaded fresh here
++            // too (a second lightweight handle) rather than reusing pkg's object list.
++            foreach (string uPath in Directory.EnumerateFiles(dir, "*.u"))
++            {
++                UnrealPackage sib;
++                try
++                {
++                    sib = UnrealLoader.LoadPackage(uPath);
++                    sib.InitializePackage(UnrealPackage.InitFlags.Construct |
++                                          UnrealPackage.InitFlags.RegisterClasses |
++                                          UnrealPackage.InitFlags.Link);
++                }
++                catch (Exception ex)
++                {
++                    Console.Error.WriteLine("  [natives] skipped {0}: {1}", Path.GetFileName(uPath), ex.Message);
++                    continue;
++                }
++
++                foreach (var obj in sib.Objects.ToArray())
++                {
++                    if (obj is not UFunction fn) continue;
++                    try
++                    {
++                        if (fn.DeserializationState == 0) fn.Load();
++                    }
++                    catch
++                    {
++                        continue;
++                    }
++
++                    if (fn.NativeToken == 0) continue;
++                    if (map.ContainsKey(fn.NativeToken)) continue;
++                    map[fn.NativeToken] = new NativeTableItem(fn);
++                }
++
++                scanned++;
++            }
++
++            pkg.NTLPackage.NativeTableList = map.Values.OrderBy(i => i.ByteToken).ToList();
++            Console.Error.WriteLine("  [natives] {0} tokens from {1} packages", map.Count, scanned);
++        }
+     }
+ }
+\ No newline at end of file
+diff --git a/src/Branch/DefaultEngineBranch.cs b/src/Branch/DefaultEngineBranch.cs
+index 99ae743..e4ed3bf 100644
+--- a/src/Branch/DefaultEngineBranch.cs
++++ b/src/Branch/DefaultEngineBranch.cs
+@@ -910,6 +910,22 @@ namespace UELib.Branch
+             {
+                 linker.AddClassType("CppCopyStructProperty", typeof(UStructProperty));
+             }
++#endif
++#if FURY
++            if (linker.Build == UnrealPackage.GameBuild.BuildName.Fury)
++            {
++                // Auran gave Fury strongly-typed integer handle properties (native
++                // UAvatarIDProperty / UGroupIDProperty / UGuildIDProperty /
++                // UTeamIDProperty). Stock UELib has no class for them, so it builds an
++                // UnknownObject and UStruct.Deserialize's `Children = ReadObject<UField>()`
++                // throws InvalidCastException. They serialize exactly like an int
++                // property (verified: SerialSize aligns). Map them to UIntProperty.
++                // Without this, ~110/150 GORealmMasterLink functions fail to decompile.
++                linker.AddClassType("AvatarIDProperty", typeof(UIntProperty));
++                linker.AddClassType("GroupIDProperty", typeof(UIntProperty));
++                linker.AddClassType("GuildIDProperty", typeof(UIntProperty));
++                linker.AddClassType("TeamIDProperty", typeof(UIntProperty));
++            }
+ #endif
+         }
+     }
+diff --git a/src/ByteCodeDecompiler.cs b/src/ByteCodeDecompiler.cs
+index 19fec82..05ff61f 100644
+--- a/src/ByteCodeDecompiler.cs
++++ b/src/ByteCodeDecompiler.cs
+@@ -227,10 +227,23 @@ namespace UELib.Core
+                 token.Decompiler = this;
+                 token.Position = scriptPosition;
+                 token.StoragePosition = (int)(_Buffer.Position - _Container.ScriptOffset - 1);
++#if FURY
++                long furyStorePosBefore = _Buffer.Position - _Container.ScriptOffset - 1;
++#endif
+                 token.Deserialize(_Buffer);
+                 token.Size = (short)(ScriptPosition - scriptPosition);
+                 token.StorageSize = (short)(_Buffer.Position - _Container.ScriptOffset - token.StoragePosition);
+                 token.PostDeserialized();
++#if FURY
++                if (Environment.GetEnvironmentVariable("FURYBCTRACE") == "1")
++                {
++                    long furyStorePosAfter = _Buffer.Position - _Container.ScriptOffset;
++                    Console.Error.WriteLine(
++                        "  BC store[{0,4}..{1,-4}] script[{2,4}..{3,-4}] {4}",
++                        furyStorePosBefore, furyStorePosAfter, scriptPosition, ScriptPosition,
++                        token.GetType().Name);
++                }
++#endif
+ 
+                 return token;
+             }
+diff --git a/src/Core/Classes/Props/Custom/UDoubleProperty.cs b/src/Core/Classes/Props/Custom/UDoubleProperty.cs
+new file mode 100644
+index 0000000..51d0fa8
+--- /dev/null
++++ b/src/Core/Classes/Props/Custom/UDoubleProperty.cs
+@@ -0,0 +1,25 @@
++#if FURY
++namespace UELib.Core
++{
++    /// <summary>
++    /// Double Property.
++    ///
++    /// Fury (Auran, build 35256) exposes a native 64-bit `double` script type.
++    /// `Core.u` declares the `*_DoubleDouble` operators over it. Stock UELib has
++    /// no class for `DoubleProperty`, so it falls back to <see cref="UnknownObject"/>
++    /// and <c>UStruct.Deserialize</c>'s <c>Children = ReadObject&lt;UField&gt;()</c>
++    /// throws an <see cref="System.InvalidCastException"/>. The property object
++    /// itself serializes exactly like any other <see cref="UProperty"/>; only the
++    /// friendly type name differs.
++    /// </summary>
++    [UnrealRegisterClass]
++    public class UDoubleProperty : UFloatProperty
++    {
++        /// <inheritdoc/>
++        public override string GetFriendlyType()
++        {
++            return "double";
++        }
++    }
++}
++#endif
+diff --git a/src/Core/Tables/UExportTableItem.cs b/src/Core/Tables/UExportTableItem.cs
+index d781cf6..9be1284 100644
+--- a/src/Core/Tables/UExportTableItem.cs
++++ b/src/Core/Tables/UExportTableItem.cs
+@@ -510,6 +510,18 @@ namespace UELib
+             {
+                 stream.Read(out PackageFlags);
+             }
++#if FURY
++            // Fury (Auran, build 35256): each FObjectExport carries one extra trailing
++            // uint32 that stock UE3 v407 does not have (v407 predates PackageFlags-in-
++            // exports at v475). Verified by hand against GameFramework.u / ServerFramework.u:
++            // consuming it lands every export table exactly on HeaderSize. Looks like the
++            // same per-record checksum pattern as the extra field after the package GUID.
++            // See docs/decisions/D003 in the Fury_Project repo.
++            if (stream.Package.Build == UnrealPackage.GameBuild.BuildName.Fury)
++            {
++                stream.Read(out int furyExportTrailer);
++            }
++#endif
+         }
+ 
+         public override string GetReferencePath()
+diff --git a/src/Core/Tokens/ContextTokens.cs b/src/Core/Tokens/ContextTokens.cs
+index 315bf8b..383765b 100644
+--- a/src/Core/Tokens/ContextTokens.cs
++++ b/src/Core/Tokens/ContextTokens.cs
+@@ -144,7 +144,15 @@ namespace UELib.Core
+                         Decompiler.AlignSize(sizeof(byte));
+                     }
+ 
+-                    if (stream.Version >= (int)PackageObjectLegacyVersion.IsModificationAddedToStructMember)
++                    if (stream.Version >= (int)PackageObjectLegacyVersion.IsModificationAddedToStructMember
++#if FURY
++                        // Fury (Auran, build 35256) backported this byte into its 407 build;
++                        // stock UE3 only adds it at 433 (FFoW). Verified by hand against
++                        // GOAbilityCache.GetAbilityStackGroup: without it every EX_StructMember
++                        // statement desyncs by one byte. See research/phase2/README.md.
++                        || stream.Package.Build == UnrealPackage.GameBuild.BuildName.Fury
++#endif
++                       )
+                     {
+                         // Modification?
+                         IsModification = stream.ReadByte();
+diff --git a/src/Eliot.UELib.csproj b/src/Eliot.UELib.csproj
+index aa6caea..1f9d3f9 100644
+--- a/src/Eliot.UELib.csproj
++++ b/src/Eliot.UELib.csproj
+@@ -1,6 +1,6 @@
+ ﻿<Project Sdk="Microsoft.NET.Sdk">
+   <PropertyGroup>
+-    <DefineConstants>DECOMPILE;BINARYMETADATA;UE1;UE2;UE3;UE4;VENGEANCE;SWAT4;UNREAL2;INFINITYBLADE;BORDERLANDS2;GOW2;APB;SPECIALFORCE2;XIII;SINGULARITY;THIEF_DS;DEUSEX_IW;BORDERLANDS;MIRRORSEDGE;BIOSHOCK;HAWKEN;UT;DISHONORED;REMEMBERME;ALPHAPROTOCOL;VANGUARD;TERA;MKKE;TRANSFORMERS;XCOM2;DD2;DCUO;AA2;SPELLBORN;BATMAN;MOH;ROCKETLEAGUE;DNF;LSGAME;UNDYING;HP;DEVASTATION;BATTLEBORN;SPLINTERCELLX;AHIT;GIGANTIC;ENDWAR;SG1;MASS_EFFECT;MOV;MIDWAY;SHADOWSTRIKE;R6;HUXLEY;RM;LEAD;BULLETSTORM;ADVENT;SWRepublicCommando;GOWUE;SA2;ACM</DefineConstants>
++    <DefineConstants>DECOMPILE;BINARYMETADATA;UE1;UE2;UE3;UE4;VENGEANCE;SWAT4;UNREAL2;INFINITYBLADE;BORDERLANDS2;GOW2;APB;SPECIALFORCE2;XIII;SINGULARITY;THIEF_DS;DEUSEX_IW;BORDERLANDS;MIRRORSEDGE;BIOSHOCK;HAWKEN;UT;DISHONORED;REMEMBERME;ALPHAPROTOCOL;VANGUARD;TERA;MKKE;TRANSFORMERS;XCOM2;DD2;DCUO;AA2;SPELLBORN;BATMAN;MOH;ROCKETLEAGUE;DNF;LSGAME;UNDYING;HP;DEVASTATION;BATTLEBORN;SPLINTERCELLX;AHIT;GIGANTIC;ENDWAR;SG1;MASS_EFFECT;MOV;MIDWAY;SHADOWSTRIKE;R6;HUXLEY;RM;LEAD;BULLETSTORM;ADVENT;SWRepublicCommando;GOWUE;SA2;ACM;FURY</DefineConstants>
+     <TargetFrameworks>$(UELibTargetFrameworks)</TargetFrameworks>
+     <OutputType>Library</OutputType>
+     <AssemblyName>Eliot.UELib</AssemblyName>
+diff --git a/src/UnrealPackage.cs b/src/UnrealPackage.cs
+index 2890657..27fcc2f 100644
+--- a/src/UnrealPackage.cs
++++ b/src/UnrealPackage.cs
+@@ -535,6 +535,16 @@ namespace UELib
+                 /// </summary>
+                 [Build(421, 11)] MoHA,
+ 
++                /// <summary>
++                /// Fury (Auran, 2007 PvP MMO on UE3). Retail "Fury (DX9)" client, build 35256 (April 2008).
++                ///
++                /// 407/036, EngineVersion 2797, CookerVersion 0 (uncooked).
++                /// Deviation from stock v407: an extra uint32 sits immediately after the
++                /// package GUID (per-package, looks like a checksum). See the FURY block in
++                /// PackageFileSummary.Deserialize and docs/decisions/D003 in the Fury_Project repo.
++                /// </summary>
++                [Build(407, 36)] Fury,
++
+                 /// <summary>
+                 /// Frontlines: Fuel of War
+                 ///
+@@ -2369,6 +2379,18 @@ namespace UELib
+ #endif
+                 stream.ReadStruct(out Guid);
+                 Console.WriteLine("GUID:" + Guid);
++#if FURY
++                // Fury (Auran, build 35256): an extra 4-byte per-package field sits
++                // immediately after the package GUID that stock UE3 v407 does not have.
++                // Looks like a per-package checksum (e.g. Core.u 0x79BE8EC9, GOGame.u
++                // 0x78605B61, Engine.u 0x2FFA0BF1). Consume it and the rest parses as
++                // stock v407. See docs/decisions/D003 in the Fury_Project repo.
++                if (stream.Package.Build == GameBuild.BuildName.Fury)
++                {
++                    stream.Read(out int furyPostGuidChecksum);
++                    Console.WriteLine("Fury post-GUID field:0x" + furyPostGuidChecksum.ToString("X8"));
++                }
++#endif
+             skipGuid:
+ #if MKKE
+                 if (stream.Package.Build == GameBuild.BuildName.MKKE)

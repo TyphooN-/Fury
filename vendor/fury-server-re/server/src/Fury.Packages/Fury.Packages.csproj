@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!--
+    Reads the shipped compiled script (GOGame/ScriptFinalRelease/*.u) with the
+    Fury-aware UELib fork to build the replication package map (net-index space).
+
+    The fork is NOT committed (see the README): rebuild it
+    from research/phase2/uelib-fury-build35256.patch. Point $(FuryUELibDll) at the
+    built assembly if it is not at the default path below.
+  -->
+  <PropertyGroup>
+    <FuryUELibDll Condition="'$(FuryUELibDll)' == ''">C:\FuryTest\tools\Unreal-Library\src\bin\Release\net10.0\Eliot.UELib.dll</FuryUELibDll>
+  </PropertyGroup>
+
+  <Target Name="CheckFuryUELibDll" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(FuryUELibDll)')"
+           Text="Fury.Packages needs the Fury-aware UELib fork DLL. Expected at '$(FuryUELibDll)'. Rebuild it from research/phase2/uelib-fury-build35256.patch (docs/SETUP.md), or pass -p:FuryUELibDll=&lt;path&gt;." />
+  </Target>
+
+  <ItemGroup>
+    <!-- Wire primitives: BitWriter/Reader, OutBunch, ObjectRef/PackageMap,
+         ValueSerializer, RepValue/RepContext/ReplicationConditions. The
+         ReplicateActor equivalent (ActorReplicator) needs both these and the
+         ClassNetCache built here (m4 build step 6). -->
+    <ProjectReference Include="..\Fury.Net\Fury.Net.csproj" />
+    <Reference Include="Eliot.UELib">
+      <HintPath>$(FuryUELibDll)</HintPath>
+    </Reference>
+    <!-- UELib's only non-framework dependency (used by its CRC / hashing paths). -->
+    <PackageReference Include="System.IO.Hashing" Version="10.0.8" />
+  </ItemGroup>
+
+</Project>

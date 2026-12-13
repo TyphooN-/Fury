@@ -1,0 +1,14 @@
+[package]
+name = "fury-wire"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Offline wire codec for Auran's Fury, build 35256"
+build = false
+autobins = false
+autoexamples = false
+autobenches = false
+
+[lib]
+path = "src/lib.rs"

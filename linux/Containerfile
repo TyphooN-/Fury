@@ -1,0 +1,26 @@
+# Only the generated build context goes here. No game media in either stage.
+FROM docker.io/library/archlinux:base AS build
+RUN pacman -Syu --noconfirm --needed git dotnet-sdk-10.0 ca-certificates
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+WORKDIR /build
+COPY uelib-fury-build35256.patch ./
+ARG UELIB_COMMIT=dab9a3be1875d09450c021f8ecc06f5f65a56242
+RUN git clone --no-checkout https://github.com/EliotVU/Unreal-Library.git uelib && \
+    git -C uelib checkout --detach "$UELIB_COMMIT" && \
+    test "$(git -C uelib rev-parse HEAD)" = "$UELIB_COMMIT" && \
+    git -C uelib apply ../uelib-fury-build35256.patch && \
+    dotnet build uelib/src/Eliot.UELib.csproj -c Release -f net10.0
+COPY server/ server/
+RUN dotnet publish server/src/Fury.ArenaServer/Fury.ArenaServer.csproj -c Release -o /arena \
+    -p:FuryUELibDll=/build/uelib/src/bin/Release/net10.0/Eliot.UELib.dll && \
+    test -s /arena/Eliot.UELib.dll && test -s /arena/Fury.ArenaServer.dll
+
+FROM docker.io/library/archlinux:base
+RUN pacman -Syu --noconfirm --needed python libarchive innoextract dotnet-runtime-10.0 \
+    wine mesa libglvnd libxcomposite libxinerama libxrandr libxi libxcursor \
+    xorg-xwayland xorg-xkbcomp xkeyboard-config ttf-dejavu && \
+    pacman -Scc --noconfirm
+COPY --from=build /arena/ /opt/arena/
+COPY arena.py v35256.tsv /opt/fury/
+WORKDIR /tmp
+ENTRYPOINT ["/usr/bin/python3", "-I", "-B", "-S", "/opt/fury/arena.py"]
