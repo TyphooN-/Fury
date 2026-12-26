@@ -1,7 +1,8 @@
 # Fury on Arch Linux / Omarchy
 
-**Experimental.** The target is a single local player walking in `EL1_Mortem`.
-The [devlog](../docs/fury-devlog.md) documents this on Windows, not Wine.
+**Experimental.** The goal is to install the original client and verify player
+movement under Wine. The [devlog](../docs/fury-devlog.md) documents movement
+on Windows, not Wine.
 The Linux launcher has media-free tests, **not** a verified end-to-end game run.
 It does not provide accounts, matchmaking, combat, persistence or LAN play.
 
@@ -128,12 +129,17 @@ each step explicitly, use the commands below. Replace the path with your own.
   root names are checked in the container before staging. `innoextract`
   tests checksums before extraction. Neither Windows setup nor the bundled
   redistributable installers run.
-- **Check:** compares the build marker, `Fury.exe`, the Mortem map and eleven
-  script packages to [installer metadata](v35256.tsv) by size and historical
-  MD5. The map table `GOGame/Content/Export/Client/CMN_GameMaps.bin` must
-  also be present and nonempty (see devlog post 8). These are compatibility
-  checks, **not** authentication or proof that every asset is present. The
-  installer path also checks the setup executable's SHA-256.
+- **Check:** compares the build marker, `Fury.exe`, the `EL1_Mortem.fmap` map
+  and eleven script packages to [installer metadata](v35256.tsv) by size and
+  historical MD5. The map table `GOGame/Content/Export/Client/CMN_GameMaps.bin`
+  must also be present and nonempty (see devlog post 8). These checks don't
+  prove authenticity or completeness. The installer path also checks the setup
+  executable's SHA-256.
+
+  `./fury.sh check` does **not** run the [C# package-index self-test](../vendor/fury-server-re/server/src/Fury.ArenaServer/SelfTests.cs).
+  That separate test can print `PACKAGEMAP SELFTEST PASS` for the codec even
+  when it reports `skipping the shipped-package index pin`. If you see that
+  skip, the package indices are still unverified.
 - **Play:** repeats the client checks. The [C# arena server](../vendor/fury-server-re/server/src/Fury.ArenaServer/)
   must report the local listener, eleven packages, all four player-related
   actors and script readiness before Wine starts the client. The goal is a

@@ -2,10 +2,9 @@
 
 **13 December 2026 · [Source snapshot](https://github.com/TyphooN-/Fury/tree/9e74bfa449e4ffb2b4f2dbccd56ea24eb09b6575) · [How to contribute](../CONTRIBUTING.md)**
 
-Our first Linux milestone is **one player walking in `EL1_Mortem`**. James
-(Jamerlybob) reported this on Windows. We have not reproduced it under Wine.
-We can exercise two simulated peers without the game, but we have not seen
-one original client, let alone two, play through this Linux setup.
+Our first Linux milestone is to **install the original client and verify player
+movement under Wine**. James (Jamerlybob) reported player movement on Windows.
+Our Linux tests use simulated peers, not the original client.
 
 ## What would unblock us
 

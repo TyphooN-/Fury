@@ -2,7 +2,9 @@
 
 An unofficial preservation project for **Auran's Fury**, targeting client build **35256**. We are porting the arena protocol to Rust and testing a way to run the original client on Arch Linux and Omarchy without a Windows VM.
 
-**What works today:** an offline two-peer demonstration, a Rust protocol library, and media-free tests for the Linux launcher. **What we have not verified:** installing the original client and walking around Mortem under Wine. This repository does not contain or download the game.
+**What works today:** an offline two-peer demonstration, a Rust protocol library, and media-free tests for the Linux launcher.
+
+**Still untested:** installing the original client and verifying player movement under Wine. This repository does not contain or download the game.
 
 [Work to date and open questions](docs/progress.md) · [How to contribute](CONTRIBUTING.md)
 
@@ -23,7 +25,7 @@ To inspect the corresponding behavior in Rust, start with the [shared arena test
 | Area | What to look at |
 | --- | --- |
 | [Rust port](server-rust/README.md) | `fury-wire` handles packet framing, reliable delivery, package negotiation and per-peer state. It is a library, not a replacement game server executable. The README lists differences from the C# reference. |
-| [Linux launcher](linux/README.md) | `./fury.sh doctor` checks host prerequisites. The experimental target is one player moving in `EL1_Mortem` with Wine and the **C#** arena in rootless Podman. No combat, accounts, matchmaking or LAN play is promised. |
+| [Linux launcher](linux/README.md) | `./fury.sh doctor` checks host prerequisites. The launcher pairs the original client under Wine with the **C#** arena in rootless Podman. It does not provide combat, accounts, matchmaking or LAN play. |
 | [Reference server](vendor/fury-server-re/README.md) | Selected sources from [James (Jamerlybob)’s project](https://github.com/Jamerlybob/fury-server-re), pinned for comparison and the Linux build. This repository is independent of that project. |
 | [Devlog guide](docs/fury-devlog.md) | What James observed on Windows, which posts explain each milestone, and what still needs testing on Linux. |
 
