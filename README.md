@@ -8,6 +8,21 @@ An unofficial preservation project for **Auran's Fury**, targeting client build 
 
 [Work to date and open questions](docs/progress.md) · [How to contribute](CONTRIBUTING.md)
 
+## Can you help identify build 35256?
+
+If you played Fury in 2008, check old downloads, backups and burned DVDs for `35256`. Even a filename and exact byte count would help us find a complete, authorized copy.
+
+| What you have | What to look for |
+| --- | --- |
+| Full client | `FuryClientSetup35256.zip` or FilePlanet's `FuryClient_v35256.zip`. We haven't established that the two archives are identical. |
+| Offline update | `offline_32878_to_35256.exe` **or** `offline_34974_to_35256.exe`. Each needs its own starting build. Don't apply them in sequence. |
+| Unpacked installer | `setup.exe` together with `setup-1a.bin` and `setup-1b.bin` from the same installer. We have only the small `setup.exe` for this build. |
+| Installed game | Open `Binaries/buildversion.txt` in a text editor. If it says `35256`, compare the [14-file checklist](linux/README.md#help-identify-a-copy-without-installing-anything). |
+
+**[Report a lead](CONTRIBUTING.md#have-a-lead-on-build-35256) with metadata only.** Please don't run old installers or upload game files, private contact details, local paths or logs. A public contact for preservation requests or an introduction with permission would also help.
+
+The [identification guide](docs/fury-35256-identification.md) lists exact sizes, checksums and historical sources. On Linux, `./fury.sh identify` prints the search list and `./fury.sh checksums` prints expected values. Neither command searches your machine.
+
 ## Try it without game files
 
 From the repository root on Linux with Python 3.11 or newer:
@@ -31,15 +46,7 @@ To inspect the corresponding behavior in Rust, start with the [shared arena test
 
 For the launcher tests, install the [test prerequisites](linux/README.md#developer-checks), then run `python3 -I -S -B linux/test_fury.py -q`. They use temporary fixtures, not a display or a real installer.
 
-## Can you help identify build 35256?
-
-We are looking for a verifiable, authorized source for the complete client. The best catalogue lead is `FuryClientSetup35256.zip`. The updates from **32878** and **34974** are alternatives, each requiring its own matching base. We have not verified either path. A lone `setup.exe` is not enough.
-
-- `./fury.sh identify` prints the [archive reference](docs/fury-35256-identification.md) without searching your machine.
-- `./fury.sh checksums` prints a [14-file checklist](linux/README.md#help-identify-a-copy-without-installing-anything) for someone who already has an installation. Matching that list alone does not establish authenticity or playability.
-- A filename, byte count, checksum comparison, confirmed patch order or public rights-holder contact would help. If you know the original team, an introduction would also help us ask about preservation permission.
-
-Please open an issue with **metadata only**. Do not upload game files, private contact details, local paths or unedited logs. We also welcome small synthetic test cases where the Rust and C# implementations disagree.
+We also welcome small [synthetic test cases](CONTRIBUTING.md#good-first-contributions) where the Rust and C# implementations disagree.
 
 ## Credits and license
 

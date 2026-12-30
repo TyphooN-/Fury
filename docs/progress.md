@@ -1,6 +1,6 @@
 # Auran's Fury: work to date
 
-**13 December 2026 · [Source snapshot](https://github.com/TyphooN-/Fury/tree/9e74bfa449e4ffb2b4f2dbccd56ea24eb09b6575) · [How to contribute](../CONTRIBUTING.md)**
+**Updated 30 December 2026 · [13 December source snapshot](https://github.com/TyphooN-/Fury/tree/9e74bfa449e4ffb2b4f2dbccd56ea24eb09b6575) · [How to contribute](../CONTRIBUTING.md)**
 
 Our first Linux milestone is to **install the original client and verify player
 movement under Wine**. James (Jamerlybob) reported player movement on Windows.
@@ -26,6 +26,13 @@ Please keep the game files where they are.
 
 ## Preservation and build identification
 
+On 30 December we found [Auran's patch notes for 1 May 2008](https://web.archive.org/web/20080518105646id_/http://www.unleashthefury.com/index.php/fury/news/patch_notes_1_may_2008/).
+They confirm both starting builds and name both patches. Wayback's index
+returned no captures for the two exact patch URLs in those notes. We also
+checked public mirror catalogues, player reports and Australian cover disc
+listings. None led to a verified copy of 35256. We couldn't inspect the
+restricted FilePlanet and GameFront collections at the Internet Archive.
+
 We checked the integrity of a 2007 disc image and recovered a damaged installer
 labelled **32878** using its archive recovery record on a separate copy. Its
 inner installer passed a payload test. That result establishes neither the
@@ -36,11 +43,12 @@ exact build remains unconfirmed.
 | --- | --- | --- |
 | Full client | Historical listings identify `FuryClientSetup35256.zip` by size and digests. The installer stub describes two data volumes, `setup-1a.bin` and `setup-1b.bin`. | A verified complete set. The stub by itself has no playable client. We haven't confirmed the ZIP layout. |
 | Earlier updates | We located updates from 34864 to 34918 and from 34918 to 34974. | A matching starting installation and the update into 35256. Finding the update files doesn't mean we applied them. |
-| Updates **to** 35256 | `offline_32878_to_35256.exe` and `offline_34974_to_35256.exe` are alternative catalogue leads. | Either update with its own verified base. They are not sequential steps. |
+| Updates **to** 35256 | Auran listed `offline_32878_to_35256.exe` and `offline_34974_to_35256.exe` as separate ways to reach 35256. | Either patch and a verified copy of its starting build. We haven't tested either route. |
 | Later updates | We located an update from 35256 to 35416 and a historical reference to 35616. | The former already requires 35256. Neither supplies the missing base. |
 
-The [archive guide](fury-35256-identification.md) lists sources and whole-file
-checksums. The [installed-file list](../linux/v35256.tsv) instead describes the
+The [archive guide](fury-35256-identification.md) lists whole-file checksums
+and explains why a mirror's `2.41 GB` label can refer to two different builds.
+The [installed-file list](../linux/v35256.tsv) instead describes the
 build marker, executable, map and eleven script packages from installer metadata.
 Neither list is a publisher signature. A matching map size alone is ambiguous:
 `EL1_Mortem` and `EL2_Mortem` have the same declared size.
